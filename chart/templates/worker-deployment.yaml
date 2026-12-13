@@ -1,0 +1,44 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "devops-interview.fullname" . }}-worker
+  labels:
+    {{- include "devops-interview.labels" . | nindent 4 }}
+    app.kubernetes.io/component: worker
+spec:
+  replicas: {{ .Values.worker.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "devops-interview.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: worker
+  template:
+    metadata:
+      annotations:
+        {{- include "devops-interview.configChecksum" . | nindent 8 }}
+      labels:
+        {{- include "devops-interview.labels" . | nindent 8 }}
+        app.kubernetes.io/component: worker
+    spec:
+      {{- include "devops-interview.podCommon" . | nindent 6 }}
+      terminationGracePeriodSeconds: {{ .Values.worker.terminationGracePeriodSeconds }}
+      containers:
+        - name: worker
+          {{- include "devops-interview.containerCommon" . | nindent 10 }}
+          # The entrypoint passes "--queues default" and then these arguments;
+          # a later --queues replaces the earlier one.
+          args:
+            - celery
+            - --queues
+            - {{ include "devops-interview.workerQueues" . | quote }}
+            {{- with .Values.worker.logLevel }}
+            - --loglevel
+            - {{ . | quote }}
+            {{- end }}
+          {{- with .Values.worker.livenessProbe }}
+          livenessProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.worker.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}

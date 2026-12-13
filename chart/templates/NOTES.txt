@@ -1,0 +1,14 @@
+{{- $svc := printf "%s-api" (include "devops-interview.fullname" .) -}}
+API Service: {{ $svc }} (port {{ .Values.api.service.port }}) in namespace {{ .Release.Namespace }}
+Worker queues: {{ include "devops-interview.workerQueues" . }}
+
+Reach the API through a port-forward:
+
+  kubectl --namespace {{ .Release.Namespace }} port-forward svc/{{ $svc }} 8080:{{ .Values.api.service.port }}
+
+Then, in another terminal:
+
+  curl -X POST http://127.0.0.1:8080/api/v1/increment
+  curl -X POST http://127.0.0.1:8080/api/v1/aggregate
+
+Check the API with: helm test {{ .Release.Name }} --namespace {{ .Release.Namespace }}

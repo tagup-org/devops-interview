@@ -1,0 +1,119 @@
+# Both workloads run this image. The first argument picks the process:
+# "api" (uvicorn on port 5000) or "celery" (the worker).
+image:
+  repository: ghcr.io/tagup-org/devops-interview
+  tag: latest
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+# Celery queue names. The API sends each task to the queue named here and the
+# worker consumes every queue listed, so the two cannot drift apart.
+queues:
+  increment: default
+  aggregate: default
+
+# Backing services from `make provision` (manifests/). The short Service names
+# resolve because the chart is installed into the same namespace.
+postgres:
+  host: postgres
+  port: 5432
+  # The init Job creates the page_views table in "postgres". The image's own
+  # default database is "tagup" (POSTGRES_DB defaults to the user name).
+  database: postgres
+  user: tagup
+  password: tagup
+
+redis:
+  host: redis
+  port: 6379
+  database: 0
+  password: ""
+
+rabbitmq:
+  host: rabbitmq
+  port: 5672
+  user: tagup
+  password: tagup
+  vhost: /
+
+# Name of an existing Secret to use instead of the one built from the values
+# above. It must hold the keys DATABASE_URI, REDIS_URI and CELERY_BROKER_URL.
+existingSecret: ""
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  # 65534 is "nogroup" in the image's /etc/group. Celery treats a group it
+  # cannot look up as root and logs a superuser warning.
+  runAsGroup: 65534
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop:
+      - ALL
+
+api:
+  replicaCount: 1
+  service:
+    type: ClusterIP
+    port: 80
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 512Mi
+  # The app has no health endpoint; /openapi.json is served by FastAPI itself.
+  readinessProbe:
+    httpGet:
+      path: /openapi.json
+      port: http
+    # uvicorn takes a few seconds to listen; an earlier probe only logs a failure.
+    initialDelaySeconds: 5
+    periodSeconds: 10
+    timeoutSeconds: 3
+    failureThreshold: 3
+  livenessProbe:
+    httpGet:
+      path: /openapi.json
+      port: http
+    periodSeconds: 20
+    timeoutSeconds: 3
+    failureThreshold: 3
+  terminationGracePeriodSeconds: 30
+
+worker:
+  replicaCount: 1
+  # Celery's default is warning, which hides the task start/finish lines.
+  logLevel: info
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 512Mi
+  # Restarts the worker when it stops answering a Celery ping through the
+  # broker. Set to {} to turn it off.
+  livenessProbe:
+    exec:
+      command:
+        - sh
+        - -c
+        - celery -A interview.worker inspect ping --destination "celery@$HOSTNAME" --timeout 10
+    initialDelaySeconds: 30
+    periodSeconds: 60
+    timeoutSeconds: 20
+    failureThreshold: 3
+  # Tasks are acked late, so give a running task time to finish on shutdown.
+  terminationGracePeriodSeconds: 60
+
+nodeSelector: {}
+tolerations: []
+affinity: {}

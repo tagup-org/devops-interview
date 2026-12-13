@@ -1,0 +1,7 @@
+# For a cluster that can run locally built images (OrbStack, Docker Desktop,
+# or minikube after `eval $(minikube docker-env)`). Build first:
+#   docker build -t devops-interview:dev .
+image:
+  repository: devops-interview
+  tag: dev
+  pullPolicy: Never

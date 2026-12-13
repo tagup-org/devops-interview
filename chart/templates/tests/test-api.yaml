@@ -1,0 +1,35 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ include "devops-interview.fullname" . }}-test-api
+  labels:
+    {{- include "devops-interview.labels" . | nindent 4 }}
+    app.kubernetes.io/component: test
+  annotations:
+    helm.sh/hook: test
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  {{- with .Values.imagePullSecrets }}
+  imagePullSecrets:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  securityContext:
+    {{- toYaml .Values.podSecurityContext | nindent 4 }}
+  containers:
+    - name: get-openapi
+      # Reuses the app image for its Python; GET only, so the counter is untouched.
+      image: {{ include "devops-interview.image" . | quote }}
+      imagePullPolicy: {{ .Values.image.pullPolicy }}
+      securityContext:
+        {{- toYaml .Values.securityContext | nindent 8 }}
+      args:
+        - python
+        - -c
+        - |
+          import json, urllib.request
+          url = "http://{{ include "devops-interview.fullname" . }}-api:{{ .Values.api.service.port }}/api/v1/openapi.json"
+          paths = json.load(urllib.request.urlopen(url, timeout=10))["paths"]
+          assert {"/increment", "/aggregate"} <= set(paths), paths
+          print("ok", url)
